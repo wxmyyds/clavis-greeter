@@ -3,8 +3,8 @@
 //
 // The lock UI is Clavis' own `qs.Modules.Lock.DefaultLock` (giant clock, avatar,
 // capsule password field, disc-reveal entrance, status row) loaded unmodified
-// from the installed Clavis shell. This file only supplies:
-//   * a stub `lock` object (DefaultLock talks to a WlSessionLock),
+// from the referenced Clavis shell. This file only supplies:
+//   * an inactive WlSessionLock carrying DefaultLock's `unlock` signal,
 //   * a `context` object with the same interface as Clavis' LockContext,
 //   * a backend process that performs greetd authentication.
 //
@@ -29,12 +29,12 @@ ShellRoot {
     property string loginUser: shell.targetUser
     property bool ready: false
 
-    // ── DefaultLock expects a WlSessionLock; give it a minimal stand-in. ──
-    QtObject {
-        id: stubLock
+    // Match DefaultLock's required type without acquiring a session lock:
+    // greetd owns authentication and PanelWindow provides the login surface.
+    WlSessionLock {
+        id: loginLock
+        locked: false
         signal unlock()
-        property bool locked: true
-        property bool secure: true
     }
 
     // ── Context interface shared with Clavis' LockContext. ────────────────
@@ -93,7 +93,7 @@ ShellRoot {
         case "success":
             // Ask DefaultLock to play its exit animation; it will call
             // ctx.finishUnlock() when done.
-            stubLock.unlock();
+            loginLock.unlock();
             break;
         }
     }
@@ -141,9 +141,9 @@ ShellRoot {
         WlrLayershell.namespace: "clavis-greeter"
         WlrLayershell.layer: WlrLayer.Overlay
 
-        ClavisLock {
+        DefaultLock {
             anchors.fill: parent
-            lock: stubLock
+            lock: loginLock
             context: ctx
             screen: win.screen
             snapshotProvider: null

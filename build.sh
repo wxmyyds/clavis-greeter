@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Build the Clavis Greeter shell tree.
 #
-# Strategy: reuse Clavis' *real* QML modules (Common, Components, Widgets,
-# Modules, assets, scripts) via symlinks so the lock screen is byte-identical.
+# Strategy: reference Clavis' real QML modules and services via symlinks,
+# including the unmodified lock screen. No upstream source files are copied.
 # Only three services need replacing because they read the *logged-in* user's
 # HOME, which the greeter user cannot see:
 #
@@ -11,7 +11,9 @@
 #   Services/AvatarService.qml          -> avatar       = target user's photo
 #   Services/WallpaperService.qml       -> wallpaper    = world-readable copy
 #
-# Everything is generated into ./src so the project stays reproducible.
+# Reference the files deployed by the installed Clavis Shell package.
+# CLAVIS_SHELL_DIR may override a nonstandard installation directory.
+# Everything is assembled into ./src unless an output directory is given.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,6 +22,12 @@ OUT="${1:-$HERE/src}"
 
 if [ ! -d "$CLAVIS" ]; then
     echo "error: Clavis shell dir not found: $CLAVIS" >&2
+    exit 1
+fi
+# Keep link targets absolute, including when the override is a relative path.
+CLAVIS="$(cd "$CLAVIS" && pwd -P)"
+if [ ! -d "$CLAVIS/Services" ] || [ ! -f "$CLAVIS/Modules/Lock/DefaultLock.qml" ]; then
+    echo "error: not a Clavis shell tree: $CLAVIS" >&2
     exit 1
 fi
 
@@ -36,16 +44,15 @@ for entry in "$CLAVIS"/*; do
     ln -s "$entry" "$OUT/$name"
 done
 
-# Services: copy every real file (Quickshell's module scanner does not
-# register per-file symlinks as singletons), then overwrite the three shims.
-# Copy *everything* -- .qml, .js and any other assets the services reference.
+# Keep upstream services live through per-entry links, replacing only the
+# three greeter-specific services. Link QML, JS and supporting assets alike.
 mkdir -p "$OUT/Services"
 for entry in "$CLAVIS"/Services/*; do
     name="$(basename "$entry")"
     case "$name" in
         SystemIdentityService.qml|AvatarService.qml|WallpaperService.qml) continue ;;
     esac
-    cp -a "$entry" "$OUT/Services/$name"
+    ln -s "$entry" "$OUT/Services/$name"
 done
 
 # Install the shims from ./overrides.
@@ -53,9 +60,8 @@ for shim in SystemIdentityService.qml AvatarService.qml WallpaperService.qml; do
     cp "$HERE/overrides/$shim" "$OUT/Services/$shim"
 done
 
-# The greeter shell entry point + the one adapted lock wrapper.
+# Keep our entry point inside the assembled root for qs.* import resolution.
 cp "$HERE/overrides/shell.qml" "$OUT/shell.qml"
-cp "$HERE/overrides/ClavisLock.qml" "$OUT/ClavisLock.qml"
 
 echo "==> Done. Tree:"
 ls -la "$OUT" | sed 's/^/    /'

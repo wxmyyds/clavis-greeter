@@ -4,12 +4,22 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Existing version tag to build for a release
+        required: false
+        default: ''
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   package:
@@ -26,13 +36,29 @@ jobs:
           chmod 0440 /etc/sudoers.d/builder
 
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+
+      - name: Validate release version
+        if: inputs.tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          source PKGBUILD
+          if [[ "$RELEASE_TAG" != "v$pkgver" ]]; then
+            echo "::error::Release tag must match PKGBUILD version v$pkgver (got $RELEASE_TAG)"
+            exit 1
+          fi
 
       - name: Build package
         run: |
           chown -R builder:builder .
+          # Only assemble greeter files; runtime dependencies, including
+          # clavis-shell, are installed on the target system instead.
           sudo -u builder makepkg -f -d --noconfirm
-          ls -lh ./*.pkg.tar.*
+          ls -lh ./*.pkg.tar.zst
           sudo -u builder makepkg --printsrcinfo > .SRCINFO
+          sha256sum -- ./*.pkg.tar.zst .SRCINFO > SHA256SUMS
 
       - name: namcap
         continue-on-error: true
@@ -49,7 +75,7 @@ jobs:
           test -f /etc/clavis-greeter.conf
           test -f /usr/lib/clavis-greeter/build.sh
           test -f /usr/lib/clavis-greeter/backend/greeter-backend.py
-          for f in shell ClavisLock SystemIdentityService AvatarService WallpaperService; do
+          for f in shell SystemIdentityService AvatarService WallpaperService; do
             test -f "/usr/lib/clavis-greeter/overrides/$f.qml"
           done
           bash -n /usr/bin/clavis-greeter-session
@@ -65,13 +91,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: clavis-greeter-any
-          path: '*.pkg.tar.zst'
-          retention-days: 30
-
-      - name: Attach package to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
+          path: |
             *.pkg.tar.zst
             .SRCINFO
+            SHA256SUMS
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
