@@ -57,8 +57,8 @@ jobs:
           # clavis-shell, are installed on the target system instead.
           sudo -u builder makepkg -f -d --noconfirm
           ls -lh ./*.pkg.tar.zst
-          sudo -u builder makepkg --printsrcinfo > .SRCINFO
-          sha256sum -- ./*.pkg.tar.zst .SRCINFO > SHA256SUMS
+          sudo -u builder makepkg --printsrcinfo > clavis-greeter.SRCINFO
+          sha256sum -- ./*.pkg.tar.zst clavis-greeter.SRCINFO > SHA256SUMS
 
       - name: namcap
         continue-on-error: true
@@ -93,8 +93,7 @@ jobs:
           name: clavis-greeter-any
           path: |
             *.pkg.tar.zst
-            .SRCINFO
+            clavis-greeter.SRCINFO
             SHA256SUMS
-          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30

@@ -55,7 +55,7 @@ bash ./build.sh
 
 - `build` 工作流在推送到 `main`、提交 PR 或手动运行时，通过 Arch Linux 容器中的
   `makepkg` 生成 `clavis-greeter-*.pkg.tar.zst`，并执行安装布局和脚本语法检查。
-- 每次构建上传 `clavis-greeter-any` artifact，包含安装包、`.SRCINFO` 和 `SHA256SUMS`。
+- 每次构建上传 `clavis-greeter-any` artifact，包含安装包、`clavis-greeter.SRCINFO` 和 `SHA256SUMS`。
   构建不下载 Clavis 源码，也不将 Clavis 文件打进本项目的包。
 - `release` 工作流在推送 `v*` 标签时触发，也可在 Actions 中手动选择已有标签。
   它复用构建工作流，校验产物后发布到 GitHub Releases。标签必须与 `PKGBUILD` 中的
@@ -68,7 +68,8 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-下载发布附件后，可在同一目录运行 `sha256sum --check SHA256SUMS` 校验文件。
+元数据使用固定名称 `clavis-greeter.SRCINFO`，避免 GitHub 重命名以点开头的附件。
+下载三个发布附件后，可在同一目录运行 `sha256sum --check SHA256SUMS` 校验文件。
 
 ## 安装
 
