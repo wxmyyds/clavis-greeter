@@ -33,6 +33,7 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
 config="$DIR/login.kdl"
+export CLAVIS_GREETER_CONFIG="$config"
 if [[ ! -x $DIR/clavis-greeter || ! -r $config ]]; then
     echo "clavis-greeter: missing executable or compositor configuration under $DIR" >&2
     exit 1
