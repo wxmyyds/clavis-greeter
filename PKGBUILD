@@ -19,16 +19,16 @@ sha256sums=()
 
 # Building straight from a checkout is intentional: the build uses these
 # scripts and assets in place instead of copying them into $srcdir.
-repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+_repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 
 build() {
-    "$repo_dir/build.sh" "$srcdir/build"
+    "$_repo_dir/build.sh" "$srcdir/build"
 }
 
 check() {
-    "$repo_dir/tests/check.sh" "$srcdir/build/clavis-greeter"
+    "$_repo_dir/tests/check.sh" "$srcdir/build/clavis-greeter"
 }
 
 package() {
-    "$repo_dir/install-local.sh" --stage "$pkgdir" "$srcdir/build/clavis-greeter"
+    "$_repo_dir/install-local.sh" --stage "$pkgdir" "$srcdir/build/clavis-greeter"
 }
