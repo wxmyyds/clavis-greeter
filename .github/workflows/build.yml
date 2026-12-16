@@ -58,7 +58,7 @@ jobs:
           for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
             if [[ -e $path ]]; then mv "$path" "$path.hidden"; fi
           done
-          sudo -u builder makepkg -f -d --noconfirm
+          sudo -u builder makepkg -s -f --noconfirm
           ls -lh ./*.pkg.tar.zst
           sudo -u builder makepkg --printsrcinfo > clavis-greeter.SRCINFO
           sha256sum -- ./*.pkg.tar.zst clavis-greeter.SRCINFO > SHA256SUMS
