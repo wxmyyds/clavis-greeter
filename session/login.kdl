@@ -1,0 +1,7 @@
+// Dedicated login compositor. niri selects output modes and scale automatically.
+prefer-no-csd
+hotkey-overlay { skip-at-startup; }
+layout {
+    gaps 0
+    background-color "#15191D"
+}

@@ -30,7 +30,7 @@ jobs:
     steps:
       - name: Prepare build user
         run: |
-          pacman -Syu --noconfirm --needed sudo git namcap python
+          pacman -Syu --noconfirm --needed sudo git namcap python bubblewrap weston
           useradd -m builder
           printf 'builder ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/builder
           chmod 0440 /etc/sudoers.d/builder
@@ -50,11 +50,14 @@ jobs:
             exit 1
           fi
 
-      - name: Build package
+      - name: Build and test without any desktop shell installed
         run: |
           chown -R builder:builder .
-          # Only assemble greeter files; runtime dependencies, including
-          # clavis-shell, are installed on the target system instead.
+          # Deliberately hide an installed desktop shell. The greeter must not
+          # need Clavis or Quickshell sources, QML modules, or config here.
+          for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
+            if [[ -e $path ]]; then mv "$path" "$path.hidden"; fi
+          done
           sudo -u builder makepkg -f -d --noconfirm
           ls -lh ./*.pkg.tar.zst
           sudo -u builder makepkg --printsrcinfo > clavis-greeter.SRCINFO
@@ -71,26 +74,34 @@ jobs:
           pacman -U --noconfirm -dd ./*.pkg.tar.zst
           test -x /usr/bin/clavis-greeter-session
           test -x /usr/bin/clavis-greeter-setup
-          test -x /usr/bin/clavis-greeter-build
+          test -x /usr/lib/clavis-greeter/clavis-greeter
           test -f /etc/clavis-greeter.conf
-          test -f /usr/lib/clavis-greeter/build.sh
-          test -f /usr/lib/clavis-greeter/backend/greeter-backend.py
-          for f in shell SystemIdentityService AvatarService WallpaperService; do
-            test -f "/usr/lib/clavis-greeter/overrides/$f.qml"
-          done
+          test -f /usr/lib/clavis-greeter/login.kdl
           bash -n /usr/bin/clavis-greeter-session
           bash -n /usr/bin/clavis-greeter-setup
           grep -q 'pam_oo7' /usr/bin/clavis-greeter-setup
           grep -q 'auto_start' /usr/bin/clavis-greeter-setup
           grep -q 'CLAVIS_GREETER_PAM_BACKUP' /usr/bin/clavis-greeter-setup
-          bash -n /usr/lib/clavis-greeter/build.sh
-          python3 -m py_compile /usr/lib/clavis-greeter/backend/greeter-backend.py
-          test "$(cat /etc/clavis-greeter.conf | grep -c CLAVIS_GREETER_USER)" -eq 1
+          if ldd /usr/lib/clavis-greeter/clavis-greeter | grep -Eq 'Clavis|Quickshell'; then
+            echo '::error::greeter links against the desktop shell'; exit 1
+          fi
+          /usr/lib/clavis-greeter/clavis-greeter --check /tmp/installed.png
           echo "package layout OK"
+
+      - name: Isolated login-screen test
+        run: |
+          # Simulate a renamed and rebuilt desktop shell, then rebuild the
+          # greeter from this checkout and render a frame in that view.
+          for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
+            if [[ -e $path ]]; then mv "$path" "$path.changed"; fi
+          done
+          mkdir -p /etc/xdg/quickshell/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell
+          chown -R builder:builder .
+          sudo -u builder tests/check-isolated.sh --rebuild /usr/lib/clavis-greeter/clavis-greeter
 
       - uses: actions/upload-artifact@v7
         with:
-          name: clavis-greeter-any
+          name: clavis-greeter-x86_64
           path: |
             *.pkg.tar.zst
             clavis-greeter.SRCINFO

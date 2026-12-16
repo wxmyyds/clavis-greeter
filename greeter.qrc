@@ -1,0 +1,12 @@
+<RCC>
+  <qresource prefix="/">
+    <file>ui/DefaultLockContent.qml</file>
+    <file>ui/BrailleSpinner.qml</file>
+    <file>ui/InlineBusyIndicator.qml</file>
+    <file>ui/DefaultLockStatus.qml</file>
+    <file>ui/DefaultLock.qml</file>
+    <file>assets/AdwaitaMono-Regular.ttf</file>
+    <file>assets/AdwaitaSans-Regular.ttf</file>
+    <file>assets/Symbols.ttf</file>
+  </qresource>
+</RCC>

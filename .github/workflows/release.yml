@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: clavis-greeter-any
+          name: clavis-greeter-x86_64
           path: dist
 
       - name: Verify package checksums
