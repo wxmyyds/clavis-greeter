@@ -4,7 +4,7 @@
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 root=$(cd -- "$here/.." && pwd -P)
-command -v bwrap >/dev/null || { echo 'SKIP session test: bubblewrap unavailable'; exit 0; }
+command -v bwrap >/dev/null && bwrap --dev-bind / / true 2>/dev/null || { echo 'SKIP session test: user namespaces unavailable'; exit 0; }
 binary=$(readlink -f "${1:-$root/build/clavis-greeter}")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

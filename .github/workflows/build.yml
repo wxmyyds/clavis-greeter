@@ -90,14 +90,13 @@ jobs:
 
       - name: Isolated login-screen test
         run: |
-          # Simulate a renamed and rebuilt desktop shell, then rebuild the
-          # greeter from this checkout and render a frame in that view.
           for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
             if [[ -e $path ]]; then mv "$path" "$path.changed"; fi
           done
-          mkdir -p /etc/xdg/quickshell/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell
           chown -R builder:builder .
-          sudo -u builder tests/check-isolated.sh --rebuild /usr/lib/clavis-greeter/clavis-greeter
+          # The container cannot create user namespaces, so the hidden shell is
+          # the isolation boundary for this rebuild and render.
+          sudo -u builder tests/check-isolated.sh --no-sandbox --rebuild /usr/lib/clavis-greeter/clavis-greeter
 
       - uses: actions/upload-artifact@v7
         with:

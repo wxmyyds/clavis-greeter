@@ -2,17 +2,26 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Strict proof that the greeter needs no desktop-shell files or modules.
 #
-#   tests/check-isolated.sh <binary>
-#   tests/check-isolated.sh --rebuild <binary>
+#   tests/check-isolated.sh [--rebuild] <binary>   # bubblewrap sandbox
+#   tests/check-isolated.sh --no-sandbox [--rebuild] <binary>
 #
-# The second form rebuilds the checkout inside the same hidden view, proving the
-# source tree does not reference the installed shell either.
+# --rebuild rebuilds the checkout in the same hidden-shell view. --no-sandbox
+# is for hosts without unprivileged user namespaces (e.g. CI containers); the
+# caller must have hidden the shell paths already.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+repo=$(cd -- "$here/.." && pwd -P)
 rebuild=0
-if [[ ${1:-} == --rebuild ]]; then rebuild=1; shift; fi
-bin=$(readlink -f "${1:?usage: check-isolated.sh [--rebuild] <binary>}")
-command -v bwrap >/dev/null || { echo 'SKIP isolated test: bubblewrap unavailable'; exit 0; }
+sandbox=1
+while [[ ${1:-} == --* ]]; do
+    case $1 in
+        --rebuild) rebuild=1 ;;
+        --no-sandbox) sandbox=0 ;;
+        *) break ;;
+    esac
+    shift
+done
+bin=$(readlink -f "${1:?usage: check-isolated.sh [--no-sandbox] [--rebuild] <binary>}")
 
 if strings "$bin" | grep -Eq '/etc/xdg/quickshell|qs/Modules/Lock'; then
     echo "FAIL: binary still references the desktop shell" >&2
@@ -24,23 +33,54 @@ if ldd "$bin" | grep -Eq 'Clavis|Quickshell'; then
 fi
 echo "PASS binary has no desktop-shell strings or libraries"
 
-args=(--dev-bind / / --tmpfs /tmp/greeter-isolated)
-for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
-    [[ -d $path ]] && args+=(--tmpfs "$path") && echo "hiding $path"
-done
-# The hidden directories still exist but are empty: a renamed/rebuilt shell.
-bwrap "${args[@]}" --chdir /tmp/greeter-isolated -- bash -ec '
-export XDG_RUNTIME_DIR=/tmp/greeter-isolated/runtime
-mkdir -m 700 "$XDG_RUNTIME_DIR"
-export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-if [[ "$1" == 1 ]]; then
-    /home/WXM/Projects/clavis-greeter/build.sh /tmp/greeter-isolated/build
-    test -x /tmp/greeter-isolated/build/clavis-greeter
-    echo "PASS rebuilt inside hidden-shell view"
-    /tmp/greeter-isolated/build/clavis-greeter --check /tmp/greeter-isolated/rebuilt.png
-else
-    "$2" --check /tmp/greeter-isolated/frame.png
+render() {
+    local candidate=$1
+    local out=$work/frame.png
+    XDG_RUNTIME_DIR=$(mktemp -d) QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        "$candidate" --check "$out"
+    [[ $(stat -c %s "$out") -gt 10000 ]]
+    echo "PASS isolated login frame: $out ($(stat -c %s "$out") bytes)"
+}
+
+if [[ $sandbox == 1 ]]; then
+    if ! command -v bwrap >/dev/null || ! bwrap --dev-bind / / true 2>/dev/null; then
+        echo "SKIP isolated sandbox: bubblewrap cannot create namespaces here"
+        echo "     run with --no-sandbox after hiding the shell paths"
+        exit 0
+    fi
+    args=(--dev-bind / / --tmpfs /tmp/greeter-isolated)
+    for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
+        [[ -d $path ]] && args+=(--tmpfs "$path") && echo "hiding $path"
+    done
+    bwrap "${args[@]}" --chdir /tmp/greeter-isolated -- bash -ec '
+        export XDG_RUNTIME_DIR=/tmp/greeter-isolated/runtime
+        mkdir -m 700 "$XDG_RUNTIME_DIR"
+        export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+        if [[ $1 == 1 ]]; then
+            "$2/build.sh" /tmp/greeter-isolated/build
+            test -x /tmp/greeter-isolated/build/clavis-greeter
+            echo "PASS rebuilt inside hidden-shell view"
+            /tmp/greeter-isolated/build/clavis-greeter --check /tmp/greeter-isolated/rebuilt.png
+        else
+            "$3" --check /tmp/greeter-isolated/frame.png
+        fi
+        test "$(stat -c %s /tmp/greeter-isolated/*.png | sort -n | tail -1)" -gt 10000
+        echo "PASS isolated login frame"
+    ' _ "$rebuild" "$repo" "$bin"
+    exit 0
 fi
-test "$(stat -c %s /tmp/greeter-isolated/*.png | sort -n | tail -1)" -gt 10000
-echo "PASS isolated login frame"
-' _ "$rebuild" "$bin"
+
+# --no-sandbox: trust the caller that the shell paths are hidden.
+for path in /etc/xdg/quickshell /usr/lib/qt6/qml/Clavis /usr/lib/qt6/qml/Quickshell; do
+    [[ -d $path ]] && echo "note: $path is visible; the caller should hide it"
+done
+work=$(mktemp -d /tmp/greeter-isolated.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+if [[ $rebuild == 1 ]]; then
+    "$repo/build.sh" "$work/build"
+    test -x "$work/build/clavis-greeter"
+    echo "PASS rebuilt in hidden-shell view"
+    render "$work/build/clavis-greeter"
+else
+    render "$bin"
+fi

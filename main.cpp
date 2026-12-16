@@ -148,10 +148,16 @@ int main(int argc, char **argv) {
         return runBackend();
     }
     qputenv("QT_FORCE_STDERR_LOGGING", "1");
+    // Deterministic, grab-safe rendering for self checks, decided before the
+    // platform plugin is loaded (a nested Wayland window cannot be grabbed).
+    const bool check = argc > 1 && QByteArray(argv[1]) == "--check";
+    const bool preview = check || (argc > 1 && QByteArray(argv[1]) == "--preview");
+    if (check) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        qputenv("QT_QUICK_BACKEND", "software");
+    }
     QGuiApplication app(argc, argv);
     const auto args = app.arguments();
-    const bool check = args.value(1) == "--check";
-    const bool preview = check || args.value(1) == "--preview";
     if (args.size() > (check ? 3 : preview ? 2 : 1)) {
         qCritical() << "Usage: clavis-greeter [--backend | --preview | --check [frame.png]]";
         return 2;
@@ -191,7 +197,24 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (check) {
-        QTimer::singleShot(800, &app, [&] { app.exit(checkFrame(window, args.value(2)) ? 0 : 1); });
+        // Grab after real frames. Software offscreen rendering can hand back an
+        // empty buffer at any single moment, so retry a few times.
+        auto frames = std::make_shared<int>(0);
+        auto timer = new QTimer(&app);
+        timer->setInterval(150);
+        QObject::connect(timer, &QTimer::timeout, &app, [&app, window, frames, timer, &args] {
+            if (*frames < 2) return;
+            window->requestUpdate();
+            if (++*frames > 40) {
+                qCritical() << "No visible greeter content after repeated frames";
+                app.exit(1);
+            } else if (checkFrame(window, args.value(2))) {
+                timer->stop();
+                app.exit(0);
+            }
+        });
+        QObject::connect(window, &QQuickWindow::frameSwapped, &app, [frames] { ++*frames; });
+        timer->start();
     } else if (!preview) {
         const auto config = qEnvironmentVariable("CLAVIS_GREETER_CONFIG");
         if (!config.isEmpty() && !QFile::exists(config))

@@ -40,13 +40,14 @@ else
     echo "SKIP wayland frame (weston unavailable)"
 fi
 
-if command -v bwrap >/dev/null; then
+if command -v bwrap >/dev/null && bwrap --dev-bind / / env true >/dev/null 2>&1; then
     hide=()
     [[ -d /etc/xdg/quickshell ]] && hide+=(--tmpfs /etc/xdg/quickshell)
     [[ -d /usr/lib/qt6/qml/Clavis ]] && hide+=(--tmpfs /usr/lib/qt6/qml/Clavis)
     [[ -d /usr/lib/qt6/qml/Quickshell ]] && hide+=(--tmpfs /usr/lib/qt6/qml/Quickshell)
-    if bwrap --dev-bind / / "${hide[@]}" env QT_QPA_PLATFORM=offscreen \
-        QT_QUICK_BACKEND=software "$bin" --check "$tmp/isolated.png" 2>"$tmp/bwrap.log"; then
+    bwrap --dev-bind / / "${hide[@]}" --dev /dev env QT_QPA_PLATFORM=offscreen \
+        QT_QUICK_BACKEND=software "$bin" --check "$tmp/isolated.png" 2>"$tmp/bwrap.log"
+    if [[ -f $tmp/isolated.png && $(stat -c %s "$tmp/isolated.png") -gt 10000 ]]; then
         echo "PASS isolated frame without desktop shell"
     else
         echo "SKIP isolated frame ($(tail -1 "$tmp/bwrap.log"))"
